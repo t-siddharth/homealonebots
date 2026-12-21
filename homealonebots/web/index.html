@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeAloneBots: a leak alarm that texts you</title>
+<meta name="description" content="HomeAloneBots: a DIY ESP32 water-leak alarm that texts your phone, catches loose wires and warns you when it goes offline. Built at the Sundai hackathon.">
+<meta name="author" content="Siddharth">
+<meta property="og:type" content="article"><meta property="og:title" content="HomeAloneBots: your house texts you before a leak becomes a flood">
+<meta property="og:description" content="A DIY ESP32 water-leak alarm with phone alerts, an offline watchdog and loose-wire detection, built at the Sundai hackathon.">
+<meta property="og:image" content="og-image.jpg"><meta property="article:published_time" content="2026-12-20">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="og-image.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%230b63c4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1620);--ink:light-dark(#10202e,#e8f0f6);--mut:light-dark(#4a5b6a,#9fb2c2);--blue:#0b63c4;--deep:#073b75;--red:#d7263d;--amber:#e8a400;--green:#1f9d55;--card:light-dark(#eef4fa,#132331);--line:light-dark(#c9d8e6,#24394b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0 0 .5em}h1{font-weight:800;font-size:clamp(36px,6vw,56px)}h2{font-weight:800;font-size:clamp(26px,3.4vw,36px)}h3{font-size:19px;font-weight:800}
+a{color:inherit}.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--deep);color:#fff;padding:48px 0 40px}
+header .w{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:36px;align-items:center}
+header p{font-size:19px;max-width:60ch;color:#dbe8f5}.tag{font-size:22px;font-weight:600;color:#fff;margin:.2em 0 1em}
+header img{width:100%;border-radius:10px;display:block;aspect-ratio:4/3;object-fit:cover}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav .w{display:flex;gap:22px;overflow-x:auto;padding-block:12px;font-weight:600;font-size:15px}nav a{flex:none;text-decoration:none;color:var(--mut)}nav a:hover{color:var(--blue)}
+section{padding:52px 0;border-bottom:1px solid var(--line)}
+.dia{background:var(--card);border-radius:12px;padding:16px}.dia svg{width:100%;height:auto;display:block}
+.dia text{font-family:"Libre Franklin",sans-serif;fill:var(--ink)}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:20px}
+.card{background:var(--card);border-radius:10px;padding:18px 20px}.card p{margin:.3em 0 0;color:var(--mut);font-size:16px}
+.big{font-size:40px;font-weight:800;line-height:1;color:var(--blue)}
+.led{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-1px;margin-right:8px}
+.photos{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.photos figure{flex:0 0 min(78%,320px);margin:0;scroll-snap-align:start}.photos img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;display:block}
+figcaption{font-size:14px;color:var(--mut);margin-top:6px}
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}.steps li{padding:12px 0 12px 48px;position:relative;border-top:1px solid var(--line)}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:12px;width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;display:grid;place-items:center}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:800}
+.bar{height:12px;border-radius:6px;background:var(--blue)}
+details{background:var(--card);border-radius:10px;padding:14px 18px;margin-top:16px}summary{font-weight:800;cursor:pointer}
+footer{padding:30px 0 50px;color:var(--mut);font-size:15px}
+@media(max-width:820px){header .w{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:600}}
+html{scroll-padding-top:60px}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<header><div class="w">
+<div>
+<h1>HomeAloneBots</h1>
+<p class="tag">Your house texts you before a leak becomes a flood.</p>
+<p>HomeAloneBots watches an empty home for you. Today we built a water sensor on an ESP32 that sends an urgent phone alert within seconds of a leak, tells you when it's dry again, and warns you if the sensor itself goes offline. It also catches a loose wire instead of crying wolf, and shows its status on green, yellow and red lights, so you can trust what it tells you while you're away.</p>
+<p style="font-size:15px;color:#a9c4de">By Siddharth · <time datetime="2026-12-20">December 20, 2026</time> · Sundai hackathon</p>
+</div>
+<img src="img/p4.jpg" alt="The finished prototype: ESP32 board on two breadboards with green, yellow and red status LEDs">
+</div></header>
+
+<nav><div class="w scroll">
+<a href="#how">How it works</a><a href="#problem">Problem</a><a href="#built">What we built</a><a href="#trust">Reliability</a><a href="#challenges">Challenges</a><a href="#demo">Demo</a><a href="#results">Results</a><a href="#roadmap">Roadmap</a>
+</div></nav>
+
+<section id="how"><div class="w">
+<h2>One sensor, three ways to reach you</h2>
+<p style="color:var(--mut);max-width:70ch">The ESP32 reads the water sensor many times a second. When water is confirmed, it lights the red LED and sends an urgent push alert to your phone. A separate watchdog notices if the board goes silent, so silence never means "all fine" by accident.</p>
+<div class="dia">
+<svg viewBox="0 0 1000 520" role="img" aria-label="System diagram: water sensor to ESP32, over Wi-Fi to ntfy phone alerts and healthchecks.io watchdog, with status LEDs and a virtual Hue room; future Home Assistant and shutoff valve">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0b63c4"/></marker>
+<marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a9aa8"/></marker></defs>
+<g stroke="#0b63c4" stroke-width="3" fill="none" marker-end="url(#ar)">
+<path d="M200 200H262"/><path d="M500 200H562"/>
+<path d="M740 170L790 105"/><path d="M740 230L790 300"/>
+<path d="M380 270V340"/><path d="M900 140V180"/>
+</g>
+<g stroke="#8a9aa8" stroke-width="3" fill="none" stroke-dasharray="7 6" marker-end="url(#arg)"><path d="M440 270L560 420"/><path d="M760 445H810"/></g>
+<!-- sensor -->
+<rect x="20" y="140" width="180" height="120" rx="12" fill="#0b63c4"/>
+<g stroke="#fff" stroke-width="3"><path d="M55 165v50M70 165v50M85 165v50M100 165v50M115 165v50"/></g>
+<text x="110" y="240" fill="#fff" style="fill:#fff" font-size="17" font-weight="800" text-anchor="middle">Water sensor</text>
+<text x="110" y="290" font-size="14" text-anchor="middle">Grove, analog on GPIO32</text>
+<text x="110" y="310" font-size="14" text-anchor="middle">dry 4095 · wet ~400</text>
+<!-- esp32 -->
+<rect x="262" y="130" width="238" height="140" rx="12" fill="#10202e"/>
+<rect x="290" y="150" width="70" height="56" rx="4" fill="#5c6c7a"/>
+<text x="381" y="232" style="fill:#fff" font-size="20" font-weight="800" text-anchor="middle">ESP32</text>
+<text x="381" y="255" style="fill:#c9d8e6" font-size="13" text-anchor="middle">confirm 3 s · loose-wire check</text>
+<text x="440" y="185" style="fill:#c9d8e6" font-size="13" text-anchor="middle">Wi-Fi</text>
+<path d="M425 165a22 22 0 0 1 30 0M431 172a13 13 0 0 1 18 0" stroke="#c9d8e6" stroke-width="2.5" fill="none"/>
+<!-- leds -->
+<rect x="285" y="340" width="190" height="80" rx="12" fill="none" stroke="#0b63c4" stroke-width="2"/>
+<circle cx="320" cy="370" r="13" fill="#1f9d55"/><circle cx="380" cy="370" r="13" fill="#e8a400"/><circle cx="440" cy="370" r="13" fill="#d7263d"/>
+<text x="320" y="403" font-size="13" text-anchor="middle">OK</text><text x="380" y="403" font-size="13" text-anchor="middle">Loose</text><text x="440" y="403" font-size="13" text-anchor="middle">Water</text>
+<!-- cloud -->
+<rect x="562" y="140" width="178" height="120" rx="60" fill="#e6f0fb" stroke="#0b63c4" stroke-width="2"/>
+<text x="651" y="195" font-size="17" font-weight="800" text-anchor="middle" style="fill:#073b75">Internet</text>
+<text x="651" y="217" font-size="13" text-anchor="middle" style="fill:#073b75">HTTPS</text>
+<!-- ntfy -->
+<rect x="790" y="40" width="190" height="100" rx="12" fill="#d7263d"/>
+<text x="885" y="80" style="fill:#fff" font-size="17" font-weight="800" text-anchor="middle">ntfy.sh alerts</text>
+<text x="885" y="102" style="fill:#fff" font-size="13" text-anchor="middle">Online · WATER DETECTED</text>
+<text x="885" y="120" style="fill:#fff" font-size="13" text-anchor="middle">All clear · Loose wire</text>
+<!-- phone -->
+<rect x="850" y="180" width="100" height="70" rx="12" fill="#10202e"/><text x="900" y="221" style="fill:#fff" font-size="15" font-weight="800" text-anchor="middle">Phone</text>
+<!-- hc -->
+<rect x="790" y="290" width="190" height="90" rx="12" fill="none" stroke="#0b63c4" stroke-width="2.5"/>
+<text x="885" y="325" font-size="17" font-weight="800" text-anchor="middle">healthchecks.io</text>
+<text x="885" y="346" font-size="13" text-anchor="middle">ping every minute;</text>
+<text x="885" y="364" font-size="13" text-anchor="middle">silence = offline alert</text>
+<path d="M980 335H992V215H954" stroke="#0b63c4" stroke-width="2" fill="none" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+<!-- future -->
+<rect x="560" y="420" width="200" height="56" rx="12" fill="none" stroke="#8a9aa8" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="660" y="445" font-size="15" font-weight="800" text-anchor="middle">Home Assistant</text><text x="660" y="465" font-size="12" text-anchor="middle">next: Pi 4 + Zigbee</text>
+<rect x="810" y="420" width="170" height="56" rx="12" fill="none" stroke="#8a9aa8" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="895" y="445" font-size="15" font-weight="800" text-anchor="middle">Shutoff valve</text><text x="895" y="465" font-size="12" text-anchor="middle">future</text>
+<!-- hue -->
+<rect x="20" y="380" width="200" height="96" rx="12" fill="#ffe2e5" stroke="#d7263d" stroke-width="2"/>
+<circle cx="60" cy="428" r="16" fill="#d7263d"/>
+<text x="140" y="420" font-size="15" font-weight="800" text-anchor="middle" style="fill:#7a0f1d">Virtual Hue room</text>
+<text x="140" y="440" font-size="12" text-anchor="middle" style="fill:#7a0f1d">lights turn red on</text><text x="140" y="456" font-size="12" text-anchor="middle" style="fill:#7a0f1d">water (demo)</text>
+<path d="M285 380H232" stroke="#d7263d" stroke-width="2.5" stroke-dasharray="5 5" fill="none"/>
+<text x="560" y="510" font-size="13" style="fill:#8a9aa8">Dashed grey = coming next</text>
+</svg>
+</div>
+</div></section>
+
+<section id="problem"><div class="w g2">
+<div><h2>The problem</h2>
+<p>When nobody is home, a small leak runs for days. A burst pipe, a failed sump pump or a dripping water heater is often found only when someone walks in. Cheap leak alarms beep into an empty house, and most "smart" ones don't tell you when they've stopped working.</p>
+<p>We wanted something that reaches your phone, that you can trust both when it speaks and when it's quiet, and that costs very little to build.</p></div>
+<div><h2>What we built</h2>
+<p>A working leak alarm built from an ESP32 DevKit and a Grove water sensor on two breadboards. It sends four kinds of push alerts to a phone, checks in with an online watchdog every minute, and shows its state on three LEDs. We also built a virtual Hue room that turns red on a leak, and a 60-second demo page.</p>
+<div class="g3" style="margin-top:16px">
+<div class="card"><div class="big">~3 s</div><p>from water on the sensor to an urgent phone alert</p></div>
+<div class="card"><div class="big">1 min</div><p>to know the sensor went offline (demo setting)</p></div>
+</div></div>
+</div></section>
+
+<section id="built"><div class="w">
+<h2>How it works, step by step</h2>
+<ol class="steps">
+<li><b>Read.</b> The ESP32 reads the sensor on GPIO32 as an analog value. Dry reads 4095; water drops it to about 200 to 430. Below 2000 counts as "low".</li>
+<li><b>Check it's real water.</b> A low reading only counts as wet if 20 quick samples agree (spread under 800) and a "tap test" with the chip's internal pull-up stays under 3800. A loose wire fails one of these checks.</li>
+<li><b>Confirm.</b> The reading must stay wet for 3 seconds, so a splash or glitch doesn't trigger an alarm.</li>
+<li><b>Alert.</b> An urgent "WATER DETECTED" push goes to the phone via ntfy.sh and repeats every 5 minutes while wet. When it dries, "All clear" follows.</li>
+<li><b>Show.</b> Green LED steady means OK; yellow means check the wiring; red blinks for water.</li>
+<li><b>Watch the watcher.</b> Every minute the board pings healthchecks.io. If the pings stop (power cut, Wi-Fi down, crash), healthchecks sends its own alert.</li>
+</ol>
+<div class="g3" style="margin-top:24px">
+<div class="card"><span class="led" style="background:var(--green)"></span><b>Green, steady</b><p>Dry and healthy.</p></div>
+<div class="card"><span class="led" style="background:var(--amber)"></span><b>Yellow</b><p>Loose or disconnected wire. Push alert sent, no false flood alarm.</p></div>
+<div class="card"><span class="led" style="background:var(--red)"></span><b>Red, blinking</b><p>Water confirmed. Urgent alert sent and repeating.</p></div>
+</div>
+<details><summary>Details: wiring and parts</summary>
+<table class="stack"><thead><tr><th>Part</th><th>Connection</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Grove water sensor</td><td>SIG to D32, VCC to 3V3, GND to GND</td><td>Analog read, 12-bit</td></tr>
+<tr><td>Green LED</td><td>D25 through 1 kΩ</td><td>OK</td></tr>
+<tr><td>Yellow LED</td><td>D26 through 1 kΩ</td><td>Loose wiring</td></tr>
+<tr><td>Red LED</td><td>D27 through 1 kΩ</td><td>Water, blinking</td></tr>
+<tr><td>ESP32 DevKit (CP2102)</td><td>Straddles two breadboards</td><td>Arduino IDE, USB-C power</td></tr>
+</tbody></table>
+</details>
+</div></section>
+
+<section id="trust"><div class="w">
+<h2>Built so silence means safe</h2>
+<div class="g3">
+<div class="card"><h3>Offline watchdog</h3><p>A one-minute heartbeat to healthchecks.io. Tested by unplugging the board: the offline alert arrived after the grace period.</p></div>
+<div class="card"><h3>Loose-wire detection</h3><p>A pulled wire reads "low" like water does. We tell them apart: water is steady (spread under 150, tap about 1100); a loose wire jitters (spread about 1400) and floats to 4095 on the tap test.</p></div>
+<div class="card"><h3>Confirm and repeat</h3><p>A 3-second confirm stops false alarms. The 5-minute repeat means one missed notification isn't the end of it.</p></div>
+<div class="card"><h3>Clear status</h3><p>Startup sends "Sensor online", drying sends "All clear", and the LEDs show the state to anyone in the room.</p></div>
+</div>
+</div></section>
+
+<section id="challenges"><div class="w">
+<h2>What broke, and how we fixed it</h2>
+<table class="stack"><thead><tr><th>Challenge</th><th>What we saw</th><th>Fix</th></tr></thead><tbody>
+<tr><td>Floating pin</td><td>Random readings with nothing attached</td><td>Wired the sensor firmly to GPIO32 and checked against a known dry value (4095)</td></tr>
+<tr><td>Breadboard contact</td><td>Readings came and went</td><td>Reseated the board and jumpers until readings held steady</td></tr>
+<tr><td>Inverted sensor</td><td>Wet read high, not low as expected</td><td>Measured dry and wet, set the 2000 cutoff on real values</td></tr>
+<tr><td>Power across two breadboards</td><td>Sensor unpowered on one side</td><td>Ran 3V3 and GND directly to the sensor</td></tr>
+<tr><td>Loose wire looked like water</td><td>False "WATER DETECTED" when a wire was pulled</td><td>Spread check plus pull-up tap test, with its own yellow alert</td></tr>
+</tbody></table>
+</div></section>
+
+<section id="demo"><div class="w">
+<h2>Demo</h2>
+<p style="max-width:70ch">Live: dip the sensor in water, the red LED blinks and the phone buzzes; lift it out and "All clear" arrives. Pull a wire and the yellow LED lights instead of a false alarm. Unplug the board and the offline alert follows.</p>
+<p><a href="demo/"><b>60-second demo page</b></a> &nbsp;·&nbsp; <a href="hue-room/"><b>Virtual Hue room</b></a> &nbsp;·&nbsp; <a href="diagram.png"><b>Diagram image (PNG)</b></a></p>
+<div class="photos" id="ph">
+<figure><img src="img/p1.jpg" alt="Grove water sensor held in hand with its four-wire cable"><figcaption>The Grove water sensor</figcaption></figure>
+<figure><img src="img/p2.jpg" alt="ESP32 on a breadboard with sensor wires connected"><figcaption>First wiring on one breadboard</figcaption></figure>
+<figure><img src="img/p3.jpg" alt="ESP32 straddling two breadboards, powered by USB-C"><figcaption>Board straddling two breadboards</figcaption></figure>
+<figure><img src="img/p4.jpg" alt="Final build with green, yellow and red status LEDs"><figcaption>Final build with status LEDs</figcaption></figure>
+</div>
+</div></section>
+
+<section id="results"><div class="w">
+<h2>Results: every alert path tested on real hardware</h2>
+<table class="stack"><thead><tr><th>Test</th><th>Result</th></tr></thead><tbody>
+<tr><td>Power on</td><td>"Sensor online" push received, green LED</td></tr>
+<tr><td>Sensor in water</td><td>Urgent "WATER DETECTED" after 3 s, red LED blinking</td></tr>
+<tr><td>Sensor dried</td><td>"All clear" push received, green LED</td></tr>
+<tr><td>Wire pulled</td><td>Loose-wire push, yellow LED, no false water alarm</td></tr>
+<tr><td>Board unplugged</td><td>healthchecks.io offline alert received</td></tr>
+</tbody></table>
+</div></section>
+
+<section id="roadmap"><div class="w">
+<h2>Next: from one sensor to the whole house</h2>
+<p style="max-width:70ch">The plan is the cheapest route now, with upgrades later.</p>
+<div style="display:grid;gap:14px;margin:18px 0">
+<div><b>Phase 1, about $230:</b> Raspberry Pi 4 running Home Assistant, a Zigbee stick, four leak sensors (sump, kitchen, two baths), an ultrasonic sump-level sensor on this ESP32, and an energy plug on the sump pump.<div class="bar" style="width:60%;margin-top:6px"></div></div>
+<div><b>Phase 2, about $155:</b> automatic shutoff valve on the main and a UPS to keep it all running in a power cut.<div class="bar" style="width:40%;margin-top:6px;background:var(--deep)"></div></div>
+<div><b>Phase 3:</b> battery-backup sump pump and more sensors.</div>
+</div>
+<p style="max-width:70ch"><b>The bigger idea:</b> HomeAloneBots makes an empty home look and act lived-in. Next we add randomized presence lighting with Hue, and spoken alerts on HomePod and Alexa.</p>
+</div></section>
+
+<footer><div class="w">HomeAloneBots · Sundai hackathon · Built with an ESP32, Arduino IDE, ntfy.sh and healthchecks.io</div></footer>
+</body></html>

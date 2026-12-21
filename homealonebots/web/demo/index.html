@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sump pump leak demo</title>
+<meta name="claude:search" content="A 60-second animated walkthrough of a home water-leak sensor, made to screen-record for hackathon judges. It plays like a video with captions: a sump pump overflows, a water sensor and ESP32 catch it, a phone gets an alert and the room lights flash red, then all clear, a loose-wire check and an offline alert, ending with what comes next.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141b2e;--line:#26304a;--ink:#eef2ff;--mute:#9aa6c4;--red:#ff3b3b;--amber:#ffb020;--warm:#ffd59a;--water:#3aa0ff;--lc:#ffd59a;--li:.75}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#05070d;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+#wrap{position:fixed;inset:0;display:grid;place-items:center}
+#stage{width:1600px;height:900px;position:absolute;left:50%;top:50%;transform-origin:0 0;background:var(--bg);overflow:hidden;border-radius:6px}
+.left{position:absolute;left:40px;top:40px;width:1060px;height:640px;border-radius:24px;background:var(--panel);overflow:hidden}
+.view{position:absolute;inset:0;opacity:0;transition:opacity .6s}
+.view.on{opacity:1}
+.full{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:0 140px;opacity:0;transition:opacity .7s;pointer-events:none}
+.full.on{opacity:1}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;margin:0;line-height:1.05}
+.full h1{font-size:104px;letter-spacing:-1px}
+.full p{font-size:34px;color:var(--mute);margin:20px 0 0}
+.full .tag{font-size:22px;color:var(--warm);margin-top:44px}
+.next h2{font-size:72px;margin-bottom:40px}
+.next ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:22px 40px}
+.next li{font-size:32px;font-weight:600;padding:22px 26px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.next li span{display:block;font-size:20px;color:var(--mute);font-weight:400;margin-top:6px}
+/* hardware */
+.hw{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:640px;height:640px}
+.hw figure{margin:0;position:relative;height:640px;overflow:hidden;transition:opacity .5s,filter .5s}
+.hw img,.wire img{width:100%;height:100%;object-fit:cover;display:block}
+.hw figcaption{position:absolute;left:20px;bottom:20px;right:20px;background:rgba(6,9,15,.85);padding:14px 18px;border-radius:14px;font-size:24px;font-weight:600}
+.hw figcaption span{display:block;font-size:18px;color:var(--mute);font-weight:400}
+.hw .dim{opacity:.35;filter:grayscale(.7)}
+/* reading chip */
+.chip{position:absolute;left:24px;top:24px;background:rgba(6,9,15,.88);border:1px solid var(--line);border-radius:16px;padding:14px 20px;font-size:20px;z-index:3}
+.chip b{font:700 44px Sora,sans-serif;display:block;font-variant-numeric:tabular-nums}
+.chip .st{display:inline-block;padding:2px 12px;border-radius:999px;font-weight:700;font-size:18px;margin-left:6px}
+.chip small{color:var(--mute);font-size:17px}
+/* wire view */
+.wire{display:grid;grid-template-columns:480px 1fr;height:100%}
+.wire figure{margin:0;position:relative}
+.ring{position:absolute;left:56%;top:22%;width:180px;height:150px;border:6px solid var(--amber);border-radius:50%;box-shadow:0 0 40px var(--amber)}
+.wire .info{padding:40px;display:flex;flex-direction:column;justify-content:center;gap:18px}
+.big{font:800 64px Sora,sans-serif;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:200px 1fr;font-size:26px;gap:8px}
+.kv span:nth-child(odd){color:var(--mute)}
+.rule{font-size:21px;color:var(--mute);border-top:1px solid var(--line);padding-top:16px}
+/* phone */
+.phone{position:absolute;right:40px;top:40px;width:420px;height:640px;border-radius:52px;background:#000;border:10px solid #1f2436;overflow:hidden}
+.screen{position:absolute;inset:0;background:linear-gradient(160deg,#1c2a55,#0b1020 60%)}
+.clock{text-align:center;font:600 84px Sora,sans-serif;margin-top:58px}
+.date{text-align:center;color:#cdd6ff;font-size:20px;margin-top:-4px}
+.notes{position:absolute;left:14px;right:14px;top:230px;display:flex;flex-direction:column;gap:10px}
+.n{background:rgba(240,244,255,.93);color:#111827;border-radius:20px;padding:12px 16px;animation:in .45s ease-out}
+.n .h{display:flex;justify-content:space-between;font-size:14px;color:#4b5563;font-weight:600}
+.n .t{font-weight:700;font-size:18px;line-height:1.25;margin-top:2px}
+.n .p{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:0 6px;margin-left:6px;color:#fff}
+@keyframes in{from{transform:translateY(-30px);opacity:0}}
+.call{position:absolute;inset:0;background:linear-gradient(180deg,#123a2a,#07140f);display:flex;flex-direction:column;align-items:center;padding-top:120px;opacity:0;transition:opacity .4s}
+.call.on{opacity:1}
+.call .av{width:120px;height:120px;border-radius:50%;background:#2e7d5b;display:grid;place-items:center;font:700 52px Sora,sans-serif}
+.call h3{font-size:36px;margin-top:24px}
+.call p{color:#b8e0cc;font-size:22px;margin:8px 0 0}
+.call .end{margin-top:auto;margin-bottom:70px;width:78px;height:78px;border-radius:50%;background:#e5484d}
+/* flow */
+.flow{position:absolute;left:40px;right:40px;top:700px;height:70px;display:flex;align-items:center;gap:14px}
+.node{flex:1;height:62px;border-radius:14px;background:var(--panel);border:2px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:21px;color:var(--mute);transition:all .35s}
+.node.on{border-color:#7aa2ff;color:var(--ink);background:#1b2850;box-shadow:0 0 24px rgba(122,162,255,.35)}
+.node.bad{border-color:var(--red);color:var(--ink);background:#3a1414}
+.node i{width:14px;height:14px;border-radius:50%;background:var(--lc);display:inline-block}
+.arr{color:#3b4566;font-size:26px}
+/* caption */
+.cap{position:absolute;left:40px;right:40px;top:790px;height:80px;display:flex;align-items:center;justify-content:center;text-align:center;font:600 34px/1.2 Inter,sans-serif;transition:opacity .35s}
+/* room */
+.room{display:block;width:100%;height:100%}
+.glow{opacity:var(--li)}
+.tint{opacity:calc(var(--li)*.22)}
+.flash .glow,.flash .tint,.flash .bulb{animation:fl .9s ease-in-out infinite alternate}
+@keyframes fl{from{opacity:1}to{opacity:.12}}
+.roomlabel{position:absolute;left:24px;top:24px;background:rgba(6,9,15,.85);border-radius:14px;padding:12px 18px;font-size:22px;font-weight:600}
+.roomlabel small{display:block;color:var(--mute);font-weight:400;font-size:17px}
+/* healthchecks card */
+.hc{position:absolute;left:24px;top:24px;background:rgba(6,9,15,.9);border:1px solid var(--line);border-radius:16px;padding:16px 22px;font-size:20px;width:330px}
+.hc b{font:700 40px Sora,sans-serif;display:block;font-variant-numeric:tabular-nums}
+.leds{position:absolute;right:24px;bottom:24px;z-index:3;background:rgba(6,9,15,.9);border:1px solid var(--line);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;font-size:17px;color:var(--mute);transition:opacity .4s}
+.leds b{color:var(--ink);font-size:18px;margin-right:4px}
+.led{display:flex;align-items:center;gap:8px}
+.led i{width:26px;height:26px;border-radius:50%;background:#2a2f3d;border:2px solid #3b4252;display:inline-block}
+.led.on i{border-color:#fff8}
+.led.g.on i{background:#22c55e;box-shadow:0 0 22px 6px #22c55eaa}
+.led.y.on i{background:#facc15;box-shadow:0 0 22px 6px #facc15aa}
+.led.r.on i{background:#ef4444;box-shadow:0 0 22px 6px #ef4444aa}
+.wire .info{padding-bottom:190px}
+/* controls */
+#ctl{position:fixed;left:50%;top:8px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:rgba(20,27,46,.95);border:1px solid var(--line);border-radius:14px;padding:8px 12px;transition:opacity .4s;z-index:10;width:min(780px,calc(100% - 24px))}
+#ctl.hide{opacity:0;pointer-events:none}
+body.rec{cursor:none}
+#ctl button{min-height:44px;min-width:44px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:#1d2640;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+#ctl button:focus-visible,#seek:focus-visible{outline:3px solid #7aa2ff}
+#seek{flex:1;accent-color:#7aa2ff;min-height:44px}
+#tm{font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute);width:84px;text-align:right}
+#tip{font-size:12px;color:var(--mute)}
+.snap *{transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){.flash .glow,.flash .tint,.flash .bulb,.n{animation:none}}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+  <div class="left">
+    <div class="view" data-v="hw"><div class="hw">
+      <figure id="f1"><img src="img/sensor.jpg" alt="Grove water sensor board with its four-wire cable"><figcaption>Grove water sensor<span>Sits at the sump pit. Water across the traces drops the reading.</span></figcaption></figure>
+      <figure id="f2"><img src="img/esp32.jpg" alt="ESP32 board on a breadboard with the sensor wires plugged in"><figcaption>ESP32 on Wi-Fi<span>Reads the signal wire on pin D32 about twice a second.</span></figcaption></figure>
+    </div></div>
+
+    <div class="view" data-v="sump"><div id="sumpBox"></div></div>
+
+    <div class="view" data-v="room"><div id="roomBox" style="height:100%"></div>
+      <div class="roomlabel">Virtual Hue room<small id="roomSub">Lights warm white</small></div></div>
+
+    <div class="view" data-v="wire"><div class="wire">
+      <figure><img src="img/esp32.jpg" alt="Close-up of the signal wire on the ESP32"><div class="ring"></div></figure>
+      <div class="info">
+        <h3 style="font-size:40px">Self-check: loose wire</h3>
+        <div class="big" id="wv">—</div>
+        <div class="kv"><span>Spread</span><span id="ws">—</span><span>Tap test</span><span id="wt">—</span><span>Status</span><span id="wst" style="color:var(--amber);font-weight:700">—</span></div>
+        <div class="rule">Real water gives a steady low reading. A loose wire bounces around (spread over 800) and floats to 4095 on the tap test.</div>
+      </div>
+    </div></div>
+
+    <div class="view" data-v="off"><div id="offBox"></div>
+      <div class="hc">healthchecks.io<b id="hcv">0:00</b><span id="hcs" style="color:var(--mute)">since last ping</span></div></div>
+
+    <div class="leds" id="leds"><b>Board LEDs</b><span class="led g" id="lg"><i></i>Green D25</span><span class="led y" id="ly"><i></i>Yellow D26</span><span class="led r" id="lr"><i></i>Red D27</span></div>
+    <div class="chip" id="chip"><small>Sensor reading</small><b id="cv">4095</b><small id="cs">spread 0</small><span class="st" id="cst">DRY</span></div>
+  </div>
+
+  <div class="phone"><div class="screen">
+    <div class="clock" id="clock">2:13</div><div class="date">Sunday, December 20</div>
+    <div class="notes" id="notes"></div>
+    <div class="call" id="call"><div class="av">N</div><h3>Neighbor</h3><p id="callT">calling…</p><div class="end"></div></div>
+  </div></div>
+
+  <div class="flow" id="flow"></div>
+  <div class="cap" id="cap"></div>
+
+  <div class="full on" id="title">
+    <h1>HomeAloneBots</h1>
+    <p>A water-leak watchdog for the sump pump, built at the Sundai hackathon.</p>
+    <div class="tag">Real hardware · real alerts · 60 seconds</div>
+  </div>
+  <div class="full next" id="next">
+    <h2>Coming next</h2>
+    <ul>
+      <li>Real Hue lights<span>The ESP32 calls the Hue Bridge on the home network</span></li>
+      <li>HomePod and Alexa<span>Spoken announcements when water is found</span></li>
+      <li>More sensors<span>Kitchen sink, bathroom, water heater</span></li>
+      <li>Presence lighting<span>Randomized lights while you're away</span></li>
+    </ul>
+  </div>
+</div></div>
+
+<div id="ctl">
+  <button id="pp" aria-label="Play">Play</button>
+  <button id="rs" aria-label="Restart">Restart</button>
+  <button id="mu" aria-pressed="true">Voice on</button>
+  <input type="range" id="seek" min="0" max="60" step="0.1" value="0" aria-label="Position">
+  <span id="tm">0:00 / 1:00</span>
+</div>
+
+<script>
+{
+const D=60,$=id=>document.getElementById(id);
+const L={warm:{c:'#ffd59a',i:.75,f:0,s:'Lights warm white'},red:{c:'#ff3030',i:1,f:1,s:'Flashing red: water alert'},amber:{c:'#ffa51f',i:.9,f:0,s:'Amber: check the sensor'}};
+const views=[[6,14,'hw'],[14,25,'sump'],[25,32,'room'],[32,37,'sump'],[37,42,'room'],[42,48,'wire'],[48,54,'off']];
+const caps=[[0,6,""],[6,10,"You're away. A water sensor sits at the edge of the sump pit."],[10,14,'An ESP32 reads it about twice a second over Wi-Fi.'],[14,20,'All dry: the reading sits at 4095 and the green LED is on. A heartbeat goes to healthchecks.io every minute.'],[20,25,'The pump fails and water rises. The reading drops to about 400, and the red LED starts blinking.'],[25,32,'Your phone gets an urgent alert, and the lights at home flash red.'],[32,37,'You call a neighbor, who gets the pump running again.'],[37,42,'The water drains. "All clear" arrives, the LED goes back to green, and the lights to warm white.'],[42,48,'It checks itself too: a loose wire gives noisy readings, so the yellow LED comes on and it sends a warning.'],[48,54,'If power or Wi-Fi drops, the missed heartbeat sends an "offline" alert.'],[54,61,'']];
+const notes=[[15,'','Sensor online'],[24.5,'urgent','WATER DETECTED at sump pump!'],[37.5,'','All clear: sensor is dry'],[44.5,'high','Check sensor wiring: signal wire may be loose'],[51.5,'high','Sump sensor is DOWN (healthchecks.io)']];
+const flows=[[6,10,['sensor']],[10,14,['sensor','esp']],[14,20,['esp','hc']],[20,24.5,['sensor','esp']],[24.5,37,['esp','ntfy','phone','hue']],[37,42,['esp','ntfy','phone','hue']],[42,44.5,['sensor','esp']],[44.5,48,['esp','ntfy','phone','hue']],[48,51.5,['hc']],[51.5,54,['hc','ntfy','phone','hue']]];
+const nodes=[['sensor','Water sensor'],['esp','ESP32'],['hc','healthchecks.io'],['ntfy','ntfy.sh'],['phone','Phone'],['hue','Hue room']];
+const pick=(arr,t)=>arr.find(([a,b])=>t>=a&&t<b);
+const lerp=(a,b,x)=>a+(b-a)*Math.max(0,Math.min(1,x));
+const rnd=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x)};
+
+$('flow').innerHTML=nodes.map(([k,n],i)=>(i?'<span class="arr">›</span>':'')+`<div class="node" data-k="${k}">${k==='hue'?'<i></i>':''}${n}</div>`).join('');
+
+function roomSVG(){
+  const glow=(x,y,r)=>`<circle class="glow" cx="${x}" cy="${y}" r="${r}" fill="url(#hg)"/>`;
+  const stars=[[540,110],[575,160],[600,120],[690,200],[650,215],[560,205],[700,150]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.6" fill="#cdd6ff"/>`).join('');
+  return `<svg viewBox="0 0 800 480" preserveAspectRatio="xMidYMid slice" class="room" role="img" aria-label="Living room with three Hue lights">
+<defs><radialGradient id="hg"><stop offset="0" style="stop-color:var(--lc);stop-opacity:.95"/><stop offset=".45" style="stop-color:var(--lc);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--lc);stop-opacity:0"/></radialGradient></defs>
+<rect width="800" height="480" fill="#161b29"/><rect y="372" width="800" height="108" fill="#10141f"/>
+<rect x="520" y="90" width="190" height="150" rx="4" fill="#081030" stroke="#262e47" stroke-width="8"/>${stars}
+<circle cx="672" cy="128" r="13" fill="#e8ecff" opacity=".85"/><line x1="615" y1="90" x2="615" y2="240" stroke="#262e47" stroke-width="6"/>
+<rect x="282" y="150" width="76" height="60" rx="3" fill="#1d2335" stroke="#2c3550" stroke-width="5"/><path d="M290 202l20-22 14 12 12-10 16 20z" fill="#2c3550"/>
+<rect class="tint" width="800" height="480" style="fill:var(--lc)"/>
+${glow(230,96,190)}${glow(420,96,190)}${glow(88,186,170)}
+<line x1="230" y1="0" x2="230" y2="72" stroke="#3a4360" stroke-width="3"/><line x1="420" y1="0" x2="420" y2="72" stroke="#3a4360" stroke-width="3"/>
+<path d="M206 72h48l-8 18h-32z" fill="#3a4360"/><path d="M396 72h48l-8 18h-32z" fill="#3a4360"/>
+<circle class="bulb" cx="230" cy="96" r="11" style="fill:var(--lc)"/><circle class="bulb" cx="420" cy="96" r="11" style="fill:var(--lc)"/>
+<line x1="88" y1="200" x2="88" y2="372" stroke="#3a4360" stroke-width="5"/><rect x="66" y="368" width="44" height="8" rx="3" fill="#3a4360"/>
+<path d="M60 196h56l-12-42h-32z" fill="#3a4360"/><circle class="bulb" cx="88" cy="192" r="9" style="fill:var(--lc)"/>
+<rect x="190" y="262" width="280" height="62" rx="18" fill="#323c5c"/><rect x="172" y="300" width="316" height="72" rx="20" fill="#2a3350"/>
+<rect x="160" y="290" width="40" height="88" rx="14" fill="#36406a"/><rect x="460" y="290" width="40" height="88" rx="14" fill="#36406a"/>
+<rect x="560" y="316" width="120" height="10" rx="3" fill="#2c3550"/><rect x="572" y="326" width="8" height="46" fill="#2c3550"/><rect x="660" y="326" width="8" height="46" fill="#2c3550"/>
+<g fill="#c3cbe6" stroke="#0b1020" stroke-width="3" paint-order="stroke" font-family="Inter,sans-serif" font-size="14"><text x="230" y="132" text-anchor="middle">Hue pendant</text><text x="420" y="132" text-anchor="middle">Hue pendant</text><text x="88" y="140" text-anchor="middle">Hue floor lamp</text></g>
+</svg>`;
+}
+/* basement cross-section; id prefix p keeps the two copies apart */
+function sumpSVG(p){
+  return `<svg viewBox="0 0 1060 640" class="room" role="img" aria-label="Basement sump pit with pump, water sensor and ESP32">
+<rect width="1060" height="640" fill="#1a1f2c"/>
+<rect y="360" width="1060" height="280" fill="#2a2620"/>
+<rect y="350" width="1060" height="14" fill="#3b3a40"/>
+<rect x="380" y="350" width="300" height="270" fill="#14161c" stroke="#4a4f5c" stroke-width="8"/>
+<rect id="${p}w" x="384" y="560" width="292" height="56" fill="#2d7fd6" opacity=".85"/>
+<rect id="${p}fl" x="0" y="346" width="1060" height="0" fill="#2d7fd6" opacity=".7"/>
+<rect x="470" y="540" width="80" height="70" rx="10" fill="#6b7280"/><text x="510" y="582" text-anchor="middle" font-size="18" fill="#e5e7eb" font-family="Inter">pump</text>
+<rect x="500" y="200" width="20" height="340" fill="#4b5563"/><rect x="500" y="200" width="260" height="20" fill="#4b5563"/>
+<rect x="640" y="400" width="34" height="56" rx="4" fill="#2563eb" stroke="#93c5fd" stroke-width="2" id="${p}sens"/>
+<g stroke="#a3e635" stroke-width="2">${[0,1,2,3,4].map(i=>`<line x1="${645+i*6}" y1="408" x2="${645+i*6}" y2="440"/>`).join('')}</g>
+<path d="M657 400C657 300 820 300 840 210" stroke="#facc15" stroke-width="5" fill="none"/>
+<rect x="800" y="150" width="140" height="80" rx="10" fill="#111827" stroke="#374151" stroke-width="3"/>
+<circle id="${p}led" cx="830" cy="190" r="8" fill="#ef4444"/><text x="885" y="197" text-anchor="middle" font-size="20" fill="#e5e7eb" font-family="Inter" font-weight="600">ESP32</text>
+<g id="${p}wifi" fill="none" stroke="#7aa2ff" stroke-width="5" stroke-linecap="round"><path d="M850 120a40 40 0 0 1 60 0"/><path d="M862 132a22 22 0 0 1 36 0"/><circle cx="880" cy="142" r="3" fill="#7aa2ff"/></g>
+<g id="${p}nowifi" opacity="0"><line x1="848" y1="100" x2="912" y2="146" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/><text x="880" y="90" text-anchor="middle" font-size="20" fill="#fca5a5" font-family="Inter" font-weight="600">no Wi-Fi</text></g>
+<g fill="#9aa6c4" font-family="Inter" font-size="20"><text x="530" y="335" text-anchor="middle">sump pit</text><text x="700" y="480">water sensor</text></g>
+</svg>`;
+}
+$('roomBox').innerHTML=roomSVG();
+$('sumpBox').innerHTML=sumpSVG('s');$('offBox').innerHTML=sumpSVG('o');
+$('sumpBox').style.height=$('offBox').style.height='100%';
+
+function reading(t){
+  const k=Math.floor(t*2),n=rnd(k);
+  if(t<22)return[4095,0,-1,'DRY'];
+  if(t<24){const v=Math.round(lerp(4095,430,(t-22)/2));return[v,v<2000?80:0,v<2000?1060:-1,v<2000?'WET':'DRY']}
+  if(t<35)return[400+Math.round(n*60),55+Math.round(n*90),1060+Math.round(rnd(k+7)*110),'WET'];
+  if(t<37){const v=Math.round(lerp(430,4095,(t-35)/2));return[v,v<2000?70:0,v<2000?1100:-1,v<2000?'WET':'DRY']}
+  if(t<42.5)return[4095,0,-1,'DRY'];
+  if(t<48)return[440+Math.round(n*230),1400+Math.round(rnd(k+3)*110),4095,'LOOSE'];
+  return null;
+}
+function level(t){
+  if(t<20)return .12; if(t<24)return lerp(.12,.95,(t-20)/4); if(t<33)return .95+Math.sin(t*3)*.01; if(t<37)return lerp(.95,.12,(t-33)/4); return .12;
+}
+function light(t){if(t<25)return'warm';if(t<37)return'red';if(t<44.5)return'warm';if(t<48)return'amber';if(t<51.5)return'warm';return'amber'}
+function leds(t){const r=reading(t);if(!r)return'';return{DRY:'g',WET:'r',LOOSE:'y'}[r[3]]}
+const stColor={DRY:'#16a34a',WET:'#2563eb',LOOSE:'#d97706'};
+
+const q0=new URLSearchParams(location.search).get('t');if(q0)document.documentElement.classList.add('snap');
+let T=+(q0||0),playing=false,muted=false,said=-1,last=0,noteKey='',curLight='';
+const VO=[[3,'Home Alone Bots. A leak watchdog for your sump pump.'],[6,"You're away. A water sensor sits at the sump pit."],[10,'An E S P 32 reads it twice a second, over Wi-Fi.'],[14,'All dry. The green light is on, and a heartbeat pings every minute.'],[20,'The pump fails. Water rises. The red light starts blinking.'],[24.5,'Your phone gets an urgent alert, and the lights at home flash red.'],[32,'You call a neighbor, who restarts the pump.'],[37,'All clear. Green is back, and the lights go warm.'],[42,'It checks itself, too. A loose wire turns the light yellow and sends a warning.'],[48,'If power or Wi-Fi drops, the missed heartbeat sends an offline alert.'],[54,'Coming next: real Hue lights, Alexa and HomePod announcements, more sensors, and presence lighting while you are away.']];
+const tts=self.speechSynthesis;let voice=null;
+function pickVoice(){const vs=tts?tts.getVoices():[];voice=vs.find(v=>/Samantha|Google US English|Aria|Jenny/i.test(v.name))||vs.find(v=>/^en(-|_)US/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null}
+if(tts){pickVoice();tts.onvoiceschanged=pickVoice}
+function say(txt){if(!tts||muted)return;try{const u=new SpeechSynthesisUtterance(txt);if(voice)u.voice=voice;u.rate=1.05;tts.speak(u)}catch(e){}}
+function voIndex(t){let k=-1;VO.forEach((v,i)=>{if(t>=v[0])k=i});return k}
+function resync(){if(tts)tts.cancel();said=voIndex(mapT(T))-(playing?0:0)}
+/* real seconds -> story seconds: short title, story gets the freed time, 6 s end card */
+function mapT(T){if(T<3)return 3+T;if(T<54)return 6+(T-3)*48/51;return 54+(T-54)}
+function render(){
+  const t=mapT(T);
+  if(playing){const k=voIndex(t);if(k>said){said=k;if(VO[k][0]>t-1.5)say(VO[k][1])}}
+  const v=pick(views,t);
+  document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',!!v&&e.dataset.v===v[2]));
+  $('title').classList.toggle('on',t<6);$('next').classList.toggle('on',t>=54);
+  $('f1').classList.toggle('dim',t>=10);$('f2').classList.toggle('dim',t<10);
+  const c=pick(caps,t);$('cap').textContent=c?c[2]:'';
+  // light
+  const lk=light(t);
+  if(lk!==curLight){curLight=lk;const s=L[lk],st=$('stage');st.style.setProperty('--lc',s.c);st.style.setProperty('--li',s.i);$('roomBox').classList.toggle('flash',!!s.f);$('roomSub').textContent=s.s}
+  // water
+  const lv=level(t),h=Math.round(lv*250);
+  const w=$('sw');w.setAttribute('y',614-h);w.setAttribute('height',h);
+  $('ssens').setAttribute('stroke',lv>.6?'#fde047':'#93c5fd');
+  // offline view
+  const off=t>=48;$('oled').setAttribute('fill',off?'#1f2937':'#ef4444');$('onowifi').setAttribute('opacity',off?1:0);$('owifi').setAttribute('opacity',off?.25:1);
+  const secs=Math.min(75,Math.max(0,(t-48)*20));$('hcv').textContent=`${Math.floor(secs/60)}:${String(Math.floor(secs%60)).padStart(2,'0')}`;
+  $('hcs').textContent=secs>=60?'no ping: marked DOWN':'since last ping';$('hcv').style.color=secs>=60?'var(--red)':'';
+  // board LEDs
+  const ls=leds(t),lv2=v&&['sump','wire','off'].includes(v[2]);
+  $('leds').style.opacity=lv2?1:0;
+  $('lg').classList.toggle('on',ls==='g');$('ly').classList.toggle('on',ls==='y');
+  $('lr').classList.toggle('on',ls==='r'&&(Math.floor(t*2.5)%2===0));
+  // reading chip
+  const r=reading(t),showChip=v&&(v[2]==='sump');
+  $('chip').style.opacity=showChip?1:0;
+  if(r){$('cv').textContent=r[0];$('cs').textContent=`spread ${r[1]} · tap ${r[2]}`;$('cst').textContent=r[3];$('cst').style.background=stColor[r[3]];
+    $('wv').textContent=r[0];$('ws').textContent=r[1];$('wt').textContent=r[2];$('wst').textContent=r[3]}
+  // phone
+  const shown=notes.filter(n=>t>=n[0]).reverse().slice(0,4),key=shown.map(n=>n[0]).join();
+  if(key!==noteKey){noteKey=key;const pc={urgent:'#dc2626',high:'#d97706'};
+    $('notes').innerHTML=shown.map(([a,p,m])=>`<div class="n"><div class="h"><span>ntfy${p?`<span class="p" style="background:${pc[p]}">${p}</span>`:''}</span><span>now</span></div><div class="t">${m}</div></div>`).join('')}
+  const inCall=t>=32&&t<37;$('call').classList.toggle('on',inCall);
+  $('callT').textContent=t<33.5?'calling…':`0:0${Math.min(9,Math.floor((t-33.5)*2))}`;
+  const mins=13+Math.floor(t/5);$('clock').textContent=`2:${String(mins).padStart(2,'0')}`;
+  // flow
+  const f=pick(flows,t),act=f?f[2]:[];
+  document.querySelectorAll('.node').forEach(n=>{n.classList.toggle('on',act.includes(n.dataset.k));n.classList.toggle('bad',off&&t<54&&n.dataset.k==='esp')});
+  // controls
+  $('seek').value=T;$('tm').textContent=`${Math.floor(T/60)}:${String(Math.floor(T%60)).padStart(2,'0')} / 1:00`;
+}
+function loop(ts){
+  if(playing){T+=(ts-last)/1000;if(T>=D){T=D;playing=false;$('pp').textContent='Play';showCtl()}}
+  last=ts;render();requestAnimationFrame(loop);
+}
+function fit(){const s=Math.min(innerWidth/1600,innerHeight/900);const st=$('stage');st.style.transform=`scale(${s}) translate(-50%,-50%)`}
+addEventListener('resize',fit);fit();
+
+let idle;
+function showCtl(){$('ctl').classList.remove('hide');document.body.classList.remove('rec');clearTimeout(idle);if(playing)idle=setTimeout(()=>{$('ctl').classList.add('hide');document.body.classList.add('rec')},1500)}
+function toggle(){if(T>=D){T=0;said=-1}playing=!playing;$('pp').textContent=playing?'Pause':'Play';if(tts){if(playing){if(tts.paused)tts.resume()}else tts.pause()}showCtl()}
+$('pp').addEventListener('click',toggle);
+$('rs').addEventListener('click',()=>{T=0;said=-1;if(tts)tts.cancel();noteKey='';showCtl()});
+$('seek').addEventListener('input',e=>{T=+e.target.value;resync();showCtl()});
+addEventListener('mousemove',showCtl);
+addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();toggle()}else if(e.key==='ArrowRight'){T=Math.min(D,T+5);resync();showCtl()}else if(e.key==='ArrowLeft'){T=Math.max(0,T-5);resync();showCtl()}else if(e.key==='r'||e.key==='R'){T=0;said=-1;if(tts)tts.cancel();showCtl()}});
+$('mu').addEventListener('click',()=>{muted=!muted;$('mu').textContent=muted?'Voice off':'Voice on';$('mu').setAttribute('aria-pressed',String(!muted));if(muted&&tts)tts.cancel()});
+addEventListener('keydown',e=>{if(e.key==='m'||e.key==='M')$('mu').click()});
+requestAnimationFrame(ts=>{last=ts;loop(ts)});
+}
+</script>
+</body>
+</html>

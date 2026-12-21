@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virtual Hue room</title>
+<meta name="claude:search" content="A virtual smart-light room that reacts to water-leak alerts. The bulbs in a drawn living room flash red when a water alert arrives, glow amber for wiring or offline warnings, and return to warm white on all clear. It can listen to an ntfy.sh topic live or run on simulate buttons, and shows the Philips Hue Bridge API call for real lights.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141b2e;--line:#26304a;--ink:#eef2ff;--mute:#9aa6c4;--red:#ff3b3b;--amber:#ffb020;--warm:#ffd59a;--lc:#ffd59a;--li:.75}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Sora,Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:24px;margin-bottom:12px}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
+header p{color:var(--mute);margin:8px 0 20px;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:#06090f;border-radius:16px;overflow:hidden;position:relative}
+.room{display:block;width:100%;height:auto}
+.status{position:absolute;left:16px;top:16px;background:rgba(6,9,15,.8);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:600}
+.status small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+label{display:block;font-weight:600;margin-bottom:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1;min-height:44px;font:16px Inter,sans-serif;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#0b1020;color:var(--ink)}
+button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#1d2640;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+button:hover{background:#26304f}
+button:focus-visible,input:focus-visible{outline:3px solid #7aa2ff;outline-offset:2px}
+.primary{background:#3b5bdb;border-color:#3b5bdb}
+.sims{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.sims button{text-align:left}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:1px}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+#conn{font-size:14px;margin-top:8px}
+.log{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;font-size:14px}
+.log li{padding:8px 0;border-top:1px solid var(--line);display:flex;gap:10px}
+.log time{color:var(--mute);flex:none}
+section{margin-top:28px}
+pre{background:#070a14;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:13.5px;line-height:1.5;margin:0}
+.code{position:relative;margin-top:10px}
+.code button{position:absolute;right:8px;top:8px;min-height:36px;padding:4px 10px;font-size:13px}
+details summary{cursor:pointer;font-weight:600;padding:6px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.glow{opacity:var(--li);transition:opacity .4s}
+.tint{opacity:calc(var(--li)*.22);transition:opacity .4s}
+.bulb{transition:fill .4s}
+.flash .glow,.flash .tint,.flash .bulb{animation:fl .9s ease-in-out infinite alternate}
+@keyframes fl{from{opacity:1}to{opacity:.12}}
+@media(prefers-reduced-motion:reduce){.flash .glow,.flash .tint,.flash .bulb{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Virtual Hue room</h1>
+<p>When the sump-pump sensor sends an alert, the lights in this room react: red flashing for water, amber for a wiring or offline warning, warm white when all is clear. Use the buttons to try it, or connect it to your ntfy topic.</p>
+</header>
+
+<div class="grid">
+  <div class="stage" id="stage">
+    <div id="roomBox"></div>
+    <div class="status" aria-live="polite"><span id="stTitle">All quiet</span><small id="stSub">Lights warm white</small></div>
+  </div>
+
+  <div class="panel">
+    <h2>Try it</h2>
+    <div class="sims" id="sims"></div>
+
+    <section style="margin-top:20px">
+      <label for="topic">Live: your ntfy topic</label>
+      <div class="row">
+        <input id="topic" placeholder="your topic name" autocomplete="off" spellcheck="false">
+        <button class="primary" id="go">Connect</button>
+      </div>
+      <div id="conn" class="note">Not connected. The simulate buttons work without hardware.</div>
+    </section>
+
+    <section style="margin-top:20px">
+      <h2 style="font-size:18px">Events</h2>
+      <ul class="log" id="log"></ul>
+    </section>
+  </div>
+</div>
+
+<section>
+  <h2>Details: turning real Hue lights red</h2>
+  <p class="note" style="font-size:16px;max-width:70ch">At home, the same alert can drive real bulbs. The Hue Bridge accepts a local HTTP call on your Wi-Fi. The ESP32 can make that call directly when it sees water, so it still works if the internet is down. You need the bridge's IP address and a username (made by pressing the bridge's link button once).</p>
+  <div class="cols">
+    <div>
+      <strong>Hue Bridge call (v1 local API)</strong>
+      <div class="code"><button data-copy="c1">Copy</button><pre id="c1">PUT http://&lt;bridge-ip&gt;/api/&lt;username&gt;/groups/&lt;room-id&gt;/action
+
+# Water: red, full brightness, flash for 15 s
+{"on": true, "xy": [0.675, 0.322], "bri": 254, "alert": "lselect"}
+
+# Wiring or offline: amber
+{"on": true, "xy": [0.56, 0.41], "bri": 200, "alert": "select"}
+
+# All clear: warm white, stop flashing
+{"on": true, "ct": 366, "bri": 200, "alert": "none"}</pre></div>
+    </div>
+    <div>
+      <strong>ESP32 sketch addition (Arduino)</strong>
+      <div class="code"><button data-copy="c2">Copy</button><pre id="c2">#include &lt;HTTPClient.h&gt;
+
+const char* HUE_IP   = "192.168.1.50";      // your bridge IP
+const char* HUE_USER = "your-hue-username"; // from the link-button step
+const int   HUE_ROOM = 1;                   // room / group id
+
+void hueSet(const char* body) {
+  HTTPClient http;
+  String url = String("http://") + HUE_IP + "/api/" + HUE_USER +
+               "/groups/" + HUE_ROOM + "/action";
+  http.begin(url);
+  http.addHeader("Content-Type", "application/json");
+  int code = http.PUT((uint8_t*)body, strlen(body));
+  Serial.printf("hue -&gt; %d\n", code);
+  http.end();
+}
+
+// Call next to your existing ntfy sends:
+// WET:   hueSet("{\"on\":true,\"xy\":[0.675,0.322],\"bri\":254,\"alert\":\"lselect\"}");
+// LOOSE: hueSet("{\"on\":true,\"xy\":[0.56,0.41],\"bri\":200,\"alert\":\"select\"}");
+// DRY:   hueSet("{\"on\":true,\"ct\":366,\"bri\":200,\"alert\":\"none\"}");</pre></div>
+    </div>
+  </div>
+  <details style="margin-top:16px">
+    <summary>How the live connection works</summary>
+    <p class="note" style="font-size:15px;max-width:70ch">The page opens <code>https://ntfy.sh/&lt;topic&gt;/sse</code> and reads each alert's text. "WATER DETECTED" turns the room red. "Check sensor wiring" and a healthchecks.io "down" alert turn it amber. "All clear", "Wiring OK again", "Sensor online" and "up" set it back to warm white. The topic is saved only in this browser.</p>
+  </details>
+</section>
+</main>
+
+<script>
+{
+const S={
+  warm:{c:'#ffd59a',i:.75,t:'All quiet',s:'Lights warm white',f:false},
+  red:{c:'#ff3030',i:1,t:'Water at the sump pump!',s:'Lights flashing red',f:true},
+  amber:{c:'#ffa51f',i:.9,t:'Check the sensor',s:'Lights amber: wiring or offline',f:false}
+};
+const sims=[
+  ['red','WATER DETECTED at sump pump!'],
+  ['warm','All clear: sensor is dry'],
+  ['amber','Check sensor wiring: signal wire may be loose'],
+  ['amber','Sump sensor is DOWN (healthchecks.io)'],
+  ['warm','Wiring OK again'],
+  ['warm','Sensor online']
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function roomSVG(){
+  const glow=(x,y,r)=>`<circle class="glow" cx="${x}" cy="${y}" r="${r}" fill="url(#hg)"/>`;
+  const stars=[[540,110],[575,160],[600,120],[690,200],[650,215],[560,205],[700,150]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.6" fill="#cdd6ff"/>`).join('');
+  return `<svg viewBox="0 0 800 480" class="room" role="img" aria-label="Drawing of a living room with three Hue lights">
+<defs><radialGradient id="hg"><stop offset="0" style="stop-color:var(--lc);stop-opacity:.95"/><stop offset=".45" style="stop-color:var(--lc);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--lc);stop-opacity:0"/></radialGradient></defs>
+<rect width="800" height="480" fill="#161b29"/>
+<rect y="372" width="800" height="108" fill="#10141f"/>
+<rect x="520" y="90" width="190" height="150" rx="4" fill="#081030" stroke="#262e47" stroke-width="8"/>${stars}
+<circle cx="672" cy="128" r="13" fill="#e8ecff" opacity=".85"/>
+<line x1="615" y1="90" x2="615" y2="240" stroke="#262e47" stroke-width="6"/>
+<rect x="282" y="150" width="76" height="60" rx="3" fill="#1d2335" stroke="#2c3550" stroke-width="5"/><path d="M290 202l20-22 14 12 12-10 16 20z" fill="#2c3550"/>
+<rect class="tint" width="800" height="480" style="fill:var(--lc)"/>
+${glow(230,96,190)}${glow(420,96,190)}${glow(88,186,170)}
+<line x1="230" y1="0" x2="230" y2="72" stroke="#3a4360" stroke-width="3"/>
+<line x1="420" y1="0" x2="420" y2="72" stroke="#3a4360" stroke-width="3"/>
+<path d="M206 72h48l-8 18h-32z" fill="#3a4360"/><path d="M396 72h48l-8 18h-32z" fill="#3a4360"/>
+<circle class="bulb" cx="230" cy="96" r="11" style="fill:var(--lc)"/><circle class="bulb" cx="420" cy="96" r="11" style="fill:var(--lc)"/>
+<line x1="88" y1="200" x2="88" y2="372" stroke="#3a4360" stroke-width="5"/><rect x="66" y="368" width="44" height="8" rx="3" fill="#3a4360"/>
+<path d="M60 196h56l-12-42h-32z" fill="#3a4360"/><circle class="bulb" cx="88" cy="192" r="9" style="fill:var(--lc)"/>
+<rect x="190" y="262" width="280" height="62" rx="18" fill="#323c5c"/>
+<rect x="172" y="300" width="316" height="72" rx="20" fill="#2a3350"/>
+<rect x="160" y="290" width="40" height="88" rx="14" fill="#36406a"/><rect x="460" y="290" width="40" height="88" rx="14" fill="#36406a"/>
+<rect x="560" y="316" width="120" height="10" rx="3" fill="#2c3550"/><rect x="572" y="326" width="8" height="46" fill="#2c3550"/><rect x="660" y="326" width="8" height="46" fill="#2c3550"/>
+<g fill="#c3cbe6" stroke="#0b1020" stroke-width="3" paint-order="stroke" font-family="Inter,sans-serif" font-size="14"><text x="230" y="132" text-anchor="middle">Hue pendant</text><text x="420" y="132" text-anchor="middle">Hue pendant</text><text x="88" y="140" text-anchor="middle">Hue floor lamp</text></g>
+</svg>`;
+}
+$('roomBox').innerHTML=roomSVG();
+
+function setLight(k){
+  const s=S[k],st=$('stage');
+  st.style.setProperty('--lc',s.c);st.style.setProperty('--li',s.i);
+  st.classList.toggle('flash',s.f);
+  $('stTitle').textContent=s.t;$('stSub').textContent=s.s;
+}
+function classify(txt){
+  if(/water detected/i.test(txt))return 'red';
+  if(/wiring.*loose|check sensor wiring|\bdown\b|offline/i.test(txt))return 'amber';
+  if(/all clear|wiring ok|sensor online|\bup\b/i.test(txt))return 'warm';
+  return null;
+}
+function log(txt,src,k){
+  const li=document.createElement('li'),c=k?S[k].c:'#5c6788';
+  li.innerHTML=`<time>${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})}</time><span><span class="dot" style="background:${c}"></span>${esc(txt)} <span class="note" style="font-size:12px">${esc(src)}</span></span>`;
+  $('log').prepend(li);
+}
+function handle(txt,src){const k=classify(txt);log(txt,src,k);if(k)setLight(k)}
+
+$('sims').innerHTML=sims.map(([k,t],i)=>`<button data-i="${i}"><span class="dot" style="background:${S[k].c}"></span>${esc(t.split(':')[0].replace(' at sump pump!',''))}</button>`).join('');
+$('sims').addEventListener('click',e=>{const b=e.target.closest('button');if(b)handle(sims[b.dataset.i][1],'simulated')});
+
+let es=null;
+try{$('topic').value=localStorage.getItem('hueroom.topic')||''}catch(e){}
+$('go').addEventListener('click',()=>{
+  const t=$('topic').value.trim();
+  if(es){es.close();es=null}
+  if(!t){$('conn').textContent='Type your ntfy topic first.';return}
+  try{localStorage.setItem('hueroom.topic',t)}catch(e){}
+  $('conn').textContent='Connecting…';
+  try{es=new EventSource('https://ntfy.sh/'+encodeURIComponent(t)+'/sse')}catch(e){$('conn').textContent='This page could not open the connection. Open the downloaded copy from your computer for live mode.';return}
+  let opened=false;
+  es.onopen=()=>{opened=true;$('conn').textContent='Live: listening for alerts on your topic.'};
+  es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event==='message')handle([d.title,d.message].filter(Boolean).join(' '),'ntfy')}catch(e){}};
+  es.onerror=()=>{if(!opened){es.close();es=null;$('conn').textContent='Could not connect to that topic. Check the name and try again. Simulate always works.'}else $('conn').textContent='Connection dropped, retrying…'};
+});
+$('topic').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
+document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText($(b.dataset.copy).textContent);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1500)}));
+setLight('warm');
+}
+</script>
+</body>
+</html>
